@@ -1,0 +1,39 @@
+feature,selected,ranking
+Age,False,6
+Gender,False,17
+Comorbidity,False,15
+Coronary Artery Disease (CAD),False,18
+Hypothyroidism,False,19
+Hyperlipidemia,False,14
+Diabetes Mellitus (DM),False,16
+Height,False,11
+Weight,False,12
+Body Mass Index (BMI),False,3
+Total Body Water (TBW),False,9
+Extracellular Water (ECW),True,1
+Intracellular Water (ICW),True,1
+Extracellular Fluid/Total Body Water (ECF/TBW),True,1
+Total Body Fat Ratio (TBFR) (%),True,1
+Lean Mass (LM) (%),True,1
+Body Protein Content (Protein) (%),True,1
+Visceral Fat Rating (VFR),False,10
+Bone Mass (BM),True,1
+Muscle Mass (MM),False,8
+Obesity (%),True,1
+Total Fat Content (TFC),False,2
+Visceral Fat Area (VFA),True,1
+Visceral Muscle Area (VMA) (Kg),True,1
+Hepatic Fat Accumulation (HFA),False,13
+Glucose,True,1
+Total Cholesterol (TC),False,7
+Low Density Lipoprotein (LDL),True,1
+High Density Lipoprotein (HDL),True,1
+Triglyceride,False,4
+Aspartat Aminotransferaz (AST),True,1
+Alanin Aminotransferaz (ALT),False,5
+Alkaline Phosphatase (ALP),True,1
+Creatinine,True,1
+Glomerular Filtration Rate (GFR),True,1
+C-Reactive Protein (CRP),True,1
+Hemoglobin (HGB),True,1
+Vitamin D,True,1

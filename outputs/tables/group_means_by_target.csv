@@ -1,0 +1,39 @@
+,mean_present_0,mean_absent_1,difference
+Age,47.63,48.51,-0.88
+Gender,0.42,0.57,-0.15
+Comorbidity,0.36,0.31,0.05
+Coronary Artery Disease (CAD),0.06,0.02,0.04
+Hypothyroidism,0.04,0.02,0.02
+Hyperlipidemia,0.0,0.05,-0.05
+Diabetes Mellitus (DM),0.1,0.17,-0.07
+Height,168.23,166.06,2.17
+Weight,79.81,81.34,-1.53
+Body Mass Index (BMI),28.24,29.53,-1.29
+Total Body Water (TBW),41.46,39.7,1.76
+Extracellular Water (ECW),17.63,16.5,1.13
+Intracellular Water (ICW),23.82,23.44,0.38
+Extracellular Fluid/Total Body Water (ECF/TBW),42.76,41.66,1.1
+Total Body Fat Ratio (TBFR) (%),26.39,30.19,-3.8
+Lean Mass (LM) (%),73.52,69.72,3.8
+Body Protein Content (Protein) (%),16.14,15.74,0.4
+Visceral Fat Rating (VFR),9.0,9.16,-0.16
+Bone Mass (BM),2.91,2.69,0.22
+Muscle Mass (MM),55.25,53.28,1.98
+Obesity (%),29.99,41.82,-11.82
+Total Fat Content (TFC),21.87,25.14,-3.26
+Visceral Fat Area (VFA),11.44,12.92,-1.48
+Visceral Muscle Area (VMA) (Kg),30.73,30.08,0.65
+Hepatic Fat Accumulation (HFA),1.06,1.25,-0.19
+Glucose,109.2,108.17,1.03
+Total Cholesterol (TC),202.86,204.15,-1.29
+Low Density Lipoprotein (LDL),128.8,124.46,4.35
+High Density Lipoprotein (HDL),46.7,52.31,-5.61
+Triglyceride,149.42,139.49,9.94
+Aspartat Aminotransferaz (AST),23.91,19.41,4.5
+Alanin Aminotransferaz (ALT),28.01,25.68,2.34
+Alkaline Phosphatase (ALP),70.48,75.79,-5.31
+Creatinine,0.82,0.78,0.05
+Glomerular Filtration Rate (GFR),101.29,100.34,0.96
+C-Reactive Protein (CRP),0.46,3.27,-2.81
+Hemoglobin (HGB),14.76,14.07,0.7
+Vitamin D,24.9,17.83,7.07

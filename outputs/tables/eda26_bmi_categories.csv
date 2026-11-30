@@ -1,0 +1,5 @@
+Body Mass Index (BMI),n,present,present_rate
+Underweight,3.0,3.0,1.0
+Normal,67.0,39.0,0.5821
+Overweight,131.0,63.0,0.4809
+Obese,118.0,56.0,0.4746

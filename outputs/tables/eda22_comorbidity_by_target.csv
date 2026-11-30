@@ -1,0 +1,11 @@
+feature,value,n,present_rate
+Comorbidity,0,217,0.4977
+Comorbidity,1,99,0.5051
+Coronary Artery Disease (CAD),0,307,0.4951
+Coronary Artery Disease (CAD),1,12,0.75
+Hypothyroidism,0,310,0.5
+Hypothyroidism,1,9,0.6667
+Hyperlipidemia,0,311,0.5177
+Hyperlipidemia,1,8,0.0
+Diabetes Mellitus (DM),0,276,0.5254
+Diabetes Mellitus (DM),1,43,0.3721
