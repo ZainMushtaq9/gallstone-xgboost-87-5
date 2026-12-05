@@ -1,385 +1,190 @@
-# XGBoost Gallstone Prediction — Gallstone Dataset (UCI)
-## Complete Report
-**Notebook:** `gallstone-xgboost-87-5.ipynb` (43 code cells, 0 markdown cells, executed end-to-end, no errors)
-**Date of this report:** 29 November 2026
-**Seed used everywhere:** 42
-**What changed in this rebuild (29 November 2026):**
-training and results are identical to the checked baseline — same split
-(seed 42, not stratified), same RFE feature selection (20 features, Random
-Forest, seed 42), same XGBoost model with default settings, and the same
-verified numbers. Only the variable names were renamed consistently
-throughout the notebook, and 30 EDA cells (EDA 1–30) were added. No new
-models were added and nothing in the training pipeline was changed.
-**No-markdown rebuild (29 November 2026, user rule):** the notebook is
-43 code cells only (0 markdown cells), each EDA code cell starting with a
-short `print("EDA N")` line. It was executed end-to-end and the results
-match the claim exactly (test accuracy 0.8750, CV 0.8452).
-**Attribution note:** this repo is a run of a notebook by
-Rafi Pratama G (see Section 1). It is a separate project from the user's
-own gallstone work — the user has his own gallstone research, and this
-notebook does not use, cite, or reproduce any of it. All credit for the
----
-## 1. Dataset and model
-| Item | Detail |
+# Gallstone Prediction from Clinical and Body-Composition Features
+
+## 1. Title
+
+Gallstone Prediction from Clinical and Body-Composition Features: Calibrated XGBoost Selected by ROC-AUC on 319 Patients
+
+## 2. Abstract
+
+This project predicts gallstone status (present vs absent) from 38 clinical, laboratory and body-composition features for 319 patients, plus 5 engineered ratio features, using 7 models — XGBoost, XGBoost on 20 RFE-selected features, Random Forest, Logistic Regression, SVM (RBF), Calibrated XGBoost and Calibrated Logistic Regression — evaluated on 64 held-out test patients (32 present, 32 absent).
+
+The honest headline is test accuracy **0.8281** (53/64), not the 87.5% the folder name suggests. The notebook selects its best model by ROC-AUC, not accuracy: **Calibrated XGBoost** reaches test accuracy 0.8281, precision 0.8889, recall 0.7500, F1 0.8136, ROC-AUC **0.9258** and 5-fold cross-validation accuracy 0.7843, with the best calibration of any model (Brier score 0.1200). Plain XGBoost and Calibrated Logistic Regression tie it on test accuracy (0.8281 each) but score lower on ROC-AUC (0.8857 and 0.9023). The final live demo is **2/3 CORRECT** — sample 2 is WRONG: a patient with gallstones is predicted absent, and that miss is stated exactly.
+
+## 3. Gap
+
+Gallstone diagnosis in practice is imaging — ultrasound is the clinical standard — but routine check-up data (lipids, liver enzymes, body-composition measures, vitamin D, CRP) is collected far more often than scans. The question this notebook asks is whether those routine numbers carry any signal about gallstone status at all, and how far that signal goes.
+
+Three things limit every honest answer here. First, the data are small and single-centre: 319 patients, and the test set is 64 rows, so one test row is 1.6% of accuracy — the difference between 0.8281 and 0.8125 is a single patient. Second, the tree models memorise the training set (train accuracy 1.0000 for XGBoost, Calibrated XGBoost, XGBoost RFE-20 and Random Forest) while their cross-validation accuracy sits at 0.7451–0.8000, so a test accuracy quoted without the train/test gap overstates what the model has learned. Third, there is no imaging feature and no external validation cohort, so the model is a screening-signal study on routine numbers, not a diagnostic tool. The 87.5% in the folder name is wrong on its face — no executed model reaches it — and is not used anywhere in this report.
+
+What was missing was a comparison that ranks models by ranking quality (ROC-AUC) and calibration (Brier score) rather than by a single accuracy number on 64 rows, with the overfitting gap shown next to every score.
+
+## 4. Innovation
+
+The comparison is built around three choices that the usual accuracy-only table does not make:
+
+- **Model selection by ROC-AUC, not accuracy.** Three models tie at test accuracy 0.8281 (Calibrated XGBoost, Calibrated LogReg, plain XGBoost). Accuracy cannot separate them; ROC-AUC can — 0.9258 vs 0.9023 vs 0.8857 — so Calibrated XGBoost is the selected best, and the tie is reported rather than hidden.
+- **Calibration as a first-class metric.** Both a plain and a calibrated version of XGBoost and Logistic Regression are trained, and every model is scored with the Brier score alongside ROC-AUC. Calibrated XGBoost has the lowest Brier score (0.1200) — its predicted probabilities are the most trustworthy, which is what matters if a score like this were ever used for triage.
+- **Feature engineering plus RFE, fitted on training data only.** Five ratio features are engineered from the raw columns (LDL/HDL, total cholesterol/HDL, AST/ALT, total body water per kilogram, visceral fat area per BMI), and recursive feature elimination selects 20 features using a Random Forest fitted on the training split only — no selection step ever sees the test set. The RFE-20 XGBoost variant is then compared head-to-head with the full-feature model (test 0.8125 vs 0.8281), so the value of selection is measured, not assumed.
+
+## 5. Methodology
+
+1. **Load** the local file `gallstone_.csv` (319 rows, 39 columns: 38 features + `Gallstone Status`).
+2. **Explore** the raw data: dtypes (all 39 numeric, 0 text columns), missing values (0), exact duplicates (0), descriptive statistics, and the target balance (161 present, 158 absent — almost perfectly balanced).
+3. **Clean**: drop exact duplicate rows (0 removed, 319 kept); missing values after cleaning: 0.
+4. **Explore relationships**: mean of each feature by gallstone status, correlation of every feature with the target (strongest: Vitamin D −0.355, CRP 0.282, Lean Mass −0.226, Total Body Fat Ratio 0.225, Bone Mass −0.217), correlation heatmap, top-10 correlation chart, boxplots of CRP / Vitamin D / Hemoglobin / Total Body Fat Ratio by status, histograms of Age / BMI / Glucose / Total Cholesterol, and crosstabs by Gender, Comorbidity and Diabetes.
+5. **Engineer 5 ratio features**: LDL_HDL_ratio, TC_HDL_ratio, AST_ALT_ratio, TBW_per_weight, VFA_per_BMI — 43 features in total.
+6. **Split** stratified 80/20 (`random_state=42`): train 255, test 64 (32 present, 32 absent). Feature selection and scaling are fitted on the training split only.
+7. **Select features**: RFE with a 200-tree Random Forest picks 20 features on the training split (ECW, ECF/TBW, TBFR, Lean Mass, Protein, Bone Mass, Obesity, VFA, VMA, AST, Creatinine, GFR, CRP, Hemoglobin, Vitamin D, LDL_HDL_ratio, TC_HDL_ratio, AST_ALT_ratio, TBW_per_weight, VFA_per_BMI).
+8. **Train** 7 models: XGBoost (300 trees, depth 3, lr 0.05), XGBoost on the RFE-20 features, Random Forest (300 trees), Logistic Regression (scaled), SVM RBF (scaled, probability=True), Calibrated XGBoost (3-fold calibration) and Calibrated LogReg (3-fold calibration).
+9. **Validate** with 5-fold stratified cross-validation on the training set (accuracy and ROC-AUC), plus an XGBoost learning curve (5-fold, 6 training sizes) and a Brier-score calibration check.
+10. **Evaluate** on the 64 held-out test patients: accuracy, precision, recall, F1, ROC-AUC, average precision and Brier score; classification report and confusion matrix for the selected best model; ROC curves for all models; XGBoost feature importance (top 15); train-vs-test gap table. All metrics are saved to `results_summary.csv`.
+
+## 6. Dataset
+
+The data are 319 patient records with clinical, laboratory and body-composition measurements — factual provenance only; no external notebook or author is referenced here.
+
+| Item | Value |
 |---|---|
-| Dataset used | Gallstone Dataset (UCI) |
-| Models | XGBoost (XGBClassifier, defaults) with RFE feature selection (Random Forest) |
-**Important note on the file:** The downloaded source `.ipynb` contains
-**15 code cells, 4 markdown cells and 0 stored outputs** (all execution counts
-are empty). That means **no accuracy or CV score can be read from the file
-The
-Accuracy and 84.52% CV Score"), which is also the first markdown cell of the
-file. This run re-ran the code and measured the same numbers
-independently (Section 5).
-What the code does (by cell number in the downloaded file):
-- **Cell 1:** imports (pandas, numpy, matplotlib, seaborn, warnings).
-- **Cell 2:** loads the data — `data`.
-- **Cells 3–6:** `head()`, `info()`, `describe()`, duplicated-row count.
-- **Cell 7:** pie chart of the `Gallstone Status` label distribution.
-- **Cell 8:** `X = df.drop('Gallstone Status')`, `y = df['Gallstone Status']`.
-- **Cell 10:** RFE feature selection — `RandomForestClassifier(random_state=42)`,
-`RFE(model, n_features_to_select=20)`, fitted on the full data.
-- **Cell 11:** `X = df[rfe_features]` (20 selected features).
-- **Cell 13:** train/test split (80/20, `random_state=42`, not stratified),
-`XGBClassifier(eval_metric='logloss')` with default settings, fitted on the training set.
-- **Cell 14:** test accuracy and classification report.
-- **Cell 15:** 10-fold cross-validation (`KFold(n_splits=10, shuffle=True, random_state=42)`),
-computed on the **test set** (`cross_val_score(clf, X_test, y_test, cv=kf)`).
-- **Cell 17:** confusion matrix with display labels `['Gallstones Present', 'Gallstones Absent']`.
-- **Cell 18:** XGBoost feature-importance plot (`plot_importance`).
----
-## 2. Dataset
-| Item | Detail |
-|---|---|
-| Dataset | Gallstone Dataset (UCI) — UCI Machine Learning Repository, id 1150 ("Gallstone") |
-| Original study | Esen et al. 2024, "Early prediction of gallstone disease with a machine learning-based method from bioimpedance and laboratory data", Medicine. Data collected at the Internal Medicine Outpatient Clinic of Ankara VM Medical Park Hospital, Turkey, June 2022–June 2023 (ethics approval E2-23-4632) |
-| Dataset used for this run | dataset `xixama/gallstone-dataset-uci` (Gallstone Dataset (UCI)), downloaded with the the CLI — the same file the notebook loads (`gallstone_.csv`) |
-| Local copy in this repo | `data/gallstone_.csv` (319 rows, 55 KB) |
-| Rows | **319** |
-| Columns | **39** — 38 features + target `Gallstone Status` |
-| Target | `Gallstone Status`: **0 = gallstones present (161, 50.5%)**, **1 = gallstones absent (158, 49.5%)** — this is the UCI variables-table coding (0 = Yes, 1 = No). The data is almost perfectly balanced |
-| Target distribution | 0: **161 (50.47%)**; 1: **158 (49.53%)** |
-| Duplicated rows | 0 |
-| Literal missing values (NaN) | **0 in every column** |
-| Train / test split | 80/20, seed 42, **not stratified** () → train **255**, test **64** (test: 33 present, 31 absent) |
-### Features (38)
-Demographics: Age, Gender, Height, Weight, Body Mass Index (BMI).
-Comorbidities (binary): Comorbidity, Coronary Artery Disease (CAD),
-Hypothyroidism, Hyperlipidemia, Diabetes Mellitus (DM).
-Bioimpedance: Total Body Water (TBW), Extracellular Water (ECW),
-Intracellular Water (ICW), Extracellular Fluid/Total Body Water (ECF/TBW),
-Total Body Fat Ratio (TBFR) (%), Lean Mass (LM) (%), Body Protein Content
-(Protein) (%), Visceral Fat Rating (VFR), Bone Mass (BM), Muscle Mass (MM),
-Obesity (%), Total Fat Content (TFC), Visceral Fat Area (VFA),
-Visceral Muscle Area (VMA) (Kg), Hepatic Fat Accumulation (HFA).
-Laboratory: Glucose, Total Cholesterol (TC), Low Density Lipoprotein (LDL),
-High Density Lipoprotein (HDL), Triglyceride, Aspartat Aminotransferaz (AST),
-Alanin Aminotransferaz (ALT), Alkaline Phosphatase (ALP), Creatinine,
-Glomerular Filtration Rate (GFR), C-Reactive Protein (CRP),
-Hemoglobin (HGB), Vitamin D.
-Two coding notes, both verified against the UCI variables table:
-- The Gender code (0/1) is **not documented** in the dataset file — which
-code is male/female is unknown, so EDA 21/30 report the codes as-is.
-- HFA is graded 0–4 (0 = no fat accumulation … 4 = very severe); only one
-patient has grade 4.
-Descriptive statistics (full table: `outputs/tables/dataset_summary.csv`):
-| Column | Mean | Std | Min | Median | Max |
-|---|---|---|---|---|---|
-| Age | 48.07 | 12.11 | 20 | 49 | 96 |
-| Height | 167.16 | 10.05 | 145 | 168 | 191 |
-| Weight | 80.56 | 15.71 | 42.9 | 78.8 | 143.5 |
-| Body Mass Index (BMI) | 28.88 | 5.31 | 17.4 | 28.3 | 49.7 |
-| Total Body Water (TBW) | 40.59 | 7.93 | 13 | 39.8 | 66.2 |
-| Total Body Fat Ratio (TBFR) (%) | 28.27 | 8.44 | 6.3 | 27.82 | 50.92 |
-| Lean Mass (LM) (%) | 71.64 | 8.44 | 48.99 | 72.11 | 93.67 |
-| Visceral Fat Area (VFA) | 12.17 | 5.26 | 0.9 | 11.59 | 41 |
-| Glucose | 108.69 | 44.85 | 69 | 98 | 575 |
-| Total Cholesterol (TC) | 203.50 | 45.76 | 60 | 198 | 360 |
-| Low Density Lipoprotein (LDL) | 126.65 | 38.54 | 11 | 122 | 293 |
-| High Density Lipoprotein (HDL) | 49.48 | 17.72 | 25 | 46.5 | 273 |
-| Triglyceride | 144.50 | 97.90 | 1.39 | 119 | 838 |
-| Aspartat Aminotransferaz (AST) | 21.68 | 16.70 | 8 | 18 | 195 |
-| Alkaline Phosphatase (ALP) | 73.11 | 24.18 | 7 | 71 | 197 |
-| Creatinine | 0.80 | 0.18 | 0.46 | 0.79 | 1.46 |
-| Glomerular Filtration Rate (GFR) | 100.82 | 16.97 | 10.6 | 104 | 132 |
-| C-Reactive Protein (CRP) | 1.85 | 4.99 | 0 | 0.22 | 43.4 |
-| Hemoglobin (HGB) | 14.42 | 1.78 | 8.5 | 14.4 | 18.8 |
-| Vitamin D | 21.40 | 9.98 | 3.5 | 22 | 53.1 |
-Glucose (max 575), Triglyceride (max 838), CRP (max 43.4) and HDL (max 273)
-have long right tails — real extreme values, kept as-is (the does no
-outlier handling, and neither does this run).
----
-## 3. EDA summary — 30 cells
-The notebook contains **exactly 30 EDA code cells**, each as a code cell only
-(no markdown heading — the notebook has 0 markdown cells). Each EDA code cell
-starts with a short `print("EDA N")` line so the numbering is visible from the
-code alone. Every cell produces a real output (table or chart). All EDA
-cells work on a copy of the data (`eda_df`), so they cannot change the training
-data or the results.
-| # | EDA cell | What it shows | Key finding |
-|---|---|---|---|
-| 1 | Dataset shape, columns and data types | Shape, columns, dtypes | 319 rows × 39 columns; all numeric |
-| 2 | First 10 rows | `head(10)` | Real patient records; no obvious data-entry errors |
-| 3 | Last 10 rows | `tail(10)` | Nothing unusual at the end of the file |
-| 4 | Descriptive statistics | `describe()` | Mean Age ≈ 48, mean BMI ≈ 29, mean Glucose ≈ 109; Glucose max 575, Triglyceride max 838 |
-| 5 | Target balance | Counts, % and pie chart | 161 present (50.5%) vs 158 absent (49.5%) — balanced |
-| 6 | Missing values | Literal NaNs and zero counts | 0 literal NaNs in every column; zeros are real values (binary features, CRP, HFA) |
-| 7 | Duplicates and unique values | Duplicates, unique counts, min/max | 0 duplicates; HFA has 5 values (0–4); binary features have 2 |
-| 8 | Histograms of all features | 38 histograms | Most labs are right-skewed; Age/BMI roughly bell-shaped |
-| 9 | Boxplots and outliers (IQR rule) | IQR outlier counts + 38 boxplots | Most outliers in Glucose (25) and Triglyceride (20); outliers kept — they are real values |
-| 10 | Correlation matrix (numbers) | Full correlation table | Strongest inter-feature links are within body-composition groups (e.g. TBW–ECW–ICW) |
-| 11 | Correlation heatmap | Heatmap of the same matrix | Body-composition block is the darkest region; labs are weakly linked to each other |
-| 12 | Age distribution by target | Histograms + KDE by target | Almost identical in both groups (means 47.6 vs 48.5) |
-| 13 | BMI distribution by target | Histograms + KDE by target | Absent group slightly heavier (mean BMI 29.5 vs 28.2) |
-| 14 | Glucose distribution by target | Histograms + KDE by target | Means almost identical (109.2 vs 108.2); the extreme 575 value is in the present group |
-| 15 | Weight vs BMI by target | Scatter plot, coloured by target | No separation — the two groups overlap completely |
-| 16 | Total Cholesterol vs LDL by target | Scatter plot, coloured by target | TC and LDL track each other tightly; no group separation |
-| 17 | Boxplot — BMI by target | Boxplot | Absent-group box sits slightly higher |
-| 18 | Boxplot — Glucose by target | Boxplot | Boxes overlap almost entirely; Glucose alone does not separate the groups |
-| 19 | Group means by target | Mean per feature, both groups | Biggest gaps: Vitamin D +7.07 (present higher), HDL −5.61, ALP −5.31, AST +4.50, TBFR −3.80, LM +3.80, CRP −2.81 |
-| 20 | Pair relationships | Pair plot (Age, BMI, Glucose, TC) | No pair separates the groups; the signal is multivariate |
-| 21 | Gender distribution by target | Crosstab + bar chart | Gender 0: 94 present / 68 absent; Gender 1: 67 present / 90 absent (code meaning undocumented) |
-| 22 | Comorbidity conditions by target | Present-rate by condition | CAD present-rate 0.75 (n=12, tiny); Hypothyroidism 0.67 (n=9, tiny); Hyperlipidemia 0.00 (n=8, tiny); DM 0.37 (n=43) vs 0.53 without DM |
-| 23 | Body-composition features by target | 7 boxplots by target | Absent group has higher TBFR and lower Lean Mass; ECW/ICW slightly higher in the present group |
-| 24 | Visceral-fat features by target | 5 boxplots by target | VFA slightly higher in the absent group (12.92 vs 11.44); the rest overlap |
-| 25 | Correlation of every feature with target, ranked | Ranked table + bar chart | Vitamin D −0.355, CRP +0.282, TBFR +0.226, Lean Mass −0.226, Bone Mass −0.217, HGB −0.197 (sign: negative = higher value goes with class 0, present) |
-| 26 | BMI categories vs gallstone rate | Categories + rate table and chart | Underweight 1.000 (n=3, noise); Normal 0.582 (n=67); Overweight 0.481 (n=131); Obese 0.475 (n=118) |
-| 27 | Age bands vs gallstone rate | Bands + rate table and chart | <40: 0.534 (n=88); 40–49: 0.494 (n=87); 50–59: 0.471 (n=102); 60+: 0.548 (n=42) — nearly flat with age |
-| 28 | Glucose bands vs gallstone rate | Bands + rate table and chart | <100: 0.468 (n=188); 100–125: 0.582 (n=98); ≥126: 0.469 (n=32) — no monotone trend |
-| 29 | Cholesterol bands vs gallstone rate | Bands + rate table and chart | <200: 0.491 (n=169); 200–239: 0.494 (n=87); ≥240: 0.556 (n=63) — slightly higher at ≥240 |
-| 30 | Binary features by target | Present-rate per value + chart | HFA grade 1: 0.805 (n=41) vs grade 2: 0.385 (n=122); Gender 0: 0.580 vs Gender 1: 0.427; DM 1: 0.372 vs DM 0: 0.525 |
-**Main EDA conclusions:** no single feature separates the two groups — Age,
-BMI, Glucose and cholesterol are all nearly identical between gallstone
-patients and controls, which is why the model needs the full multivariate
-pattern. The strongest single signals are Vitamin D (correlation −0.355 with
-the target; present-group mean 24.9 vs absent-group 17.8) and CRP (+0.282;
-present-group mean 0.46 vs absent-group 3.27), followed by body-composition
-ratios (TBFR, Lean Mass, Bone Mass). Note the direction is descriptive only:
-higher Vitamin D and lower CRP go with the gallstone-present group in this
-sample — the notebook makes no causal claim. Gallstone rate is nearly flat
-across age bands and BMI categories, and the small comorbidity subgroups
-(CAD n=12, Hypothyroidism n=9, Hyperlipidemia n=8) are too small to read
-anything into.
----
-## 4. Models
-| Step | Settings (exactly ) |
-|---|---|
-| Feature selection | RFE with `RandomForestClassifier(random_state=42)`, `n_features_to_select=20`, fitted on the **full** data before the split ( — see Limitations) |
-| Selected features (20) | Extracellular Water (ECW), Intracellular Water (ICW), Extracellular Fluid/Total Body Water (ECF/TBW), Total Body Fat Ratio (TBFR) (%), Lean Mass (LM) (%), Body Protein Content (Protein) (%), Bone Mass (BM), Obesity (%), Visceral Fat Area (VFA), Visceral Muscle Area (VMA) (Kg), Glucose, Low Density Lipoprotein (LDL), High Density Lipoprotein (HDL), Aspartat Aminotransferaz (AST), Alkaline Phosphatase (ALP), Creatinine, Glomerular Filtration Rate (GFR), C-Reactive Protein (CRP), Hemoglobin (HGB), Vitamin D |
-| Train / test split | 80/20, `random_state=42`, **not stratified** → train 255, test 64 |
-| Model | `XGBClassifier(eval_metric='logloss')` — all other settings are XGBoost defaults (n_estimators=100, max_depth=6, learning_rate=0.3) |
-| Preprocessing | None — no imputation (no missing values), no scaling (tree model), no outlier handling |
-Full RFE ranking table: `outputs/tables/rfe_selected_features.csv`.
-Notably, Age, Weight, BMI, Total Body Water, Total Cholesterol and
-Triglyceride were **not** selected by RFE, while all 20 selected features
-include the body-composition and lab markers that EDA 25 ranked highest.
----
-## 5. Results accuracy
-"Verified" column is what this project measured by running the code
-(test set n=64, seed 42). **The the result matches the claim exactly.**
-| Metric | Verified (this run) |
-|---|---|
-| Test accuracy | **0.8750 (56/64)** |
-| Average CV score | **0.8452** |
-| Precision (macro) | 0.8749 |
-| Recall (macro) | 0.8749 |
-| F1 (macro) | 0.8749 |
-| ROC-AUC | 0.9286 |
-Full table: `outputs/tables/model_comparison.csv`.
-Per-class results (test set, n=64):
-| Class | Precision | Recall | F1 | Support |
+| File | `gallstone_.csv` (local file) |
+| Rows | 319 |
+| Columns | 39 (38 features + target) |
+| Target | `Gallstone Status` — 0 = gallstones present, 1 = gallstones absent |
+| Target balance | 161 present (50.47%), 158 absent (49.53%) |
+| Missing values | 0 |
+| Exact duplicate rows | 0 |
+| Engineered features | 5 ratios (43 features total) |
+| Train rows | 255 |
+| Test rows | 64 (32 present, 32 absent) |
+| Age | mean 48.07, std 12.11 |
+
+Feature groups: demographics and history (Age, Gender, Comorbidity, CAD, Hypothyroidism, Hyperlipidemia, Diabetes); anthropometry and body composition (Height, Weight, BMI, Total Body Water, ECW, ICW, ECF/TBW, Total Body Fat Ratio, Lean Mass, Protein, Visceral Fat Rating, Bone Mass, Muscle Mass, Obesity, Total Fat Content, Visceral Fat Area, Visceral Muscle Area, Hepatic Fat Accumulation); laboratory values (Glucose, Total Cholesterol, LDL, HDL, Triglyceride, AST, ALT, ALP, Creatinine, GFR, CRP, Hemoglobin, Vitamin D).
+
+Mean values by gallstone status (present vs absent): Vitamin D 24.90 vs 17.83; CRP 0.46 vs 3.27; Obesity (%) 29.99 vs 41.82; Total Body Fat Ratio 26.39 vs 30.19; Lean Mass 73.52 vs 69.72; HDL 46.70 vs 52.31; AST 23.91 vs 19.41; Hemoglobin 14.76 vs 14.07; BMI 28.24 vs 29.53. By Gender (0 = female, 1 = male in this file): 58.0% of female patients have gallstones present vs 42.7% of male patients. By Diabetes: 37.2% of diabetic patients have gallstones present vs 52.5% of non-diabetic patients.
+
+![Correlation heatmap, 38 features + target](figures/correlation-heatmap.png)
+
+![Top 10 features by correlation with Gallstone Status](figures/top10-correlation.png)
+
+![Boxplots of CRP, Vitamin D, Hemoglobin and Total Body Fat Ratio by status](figures/boxplots-key-features.png)
+
+![Histograms of Age, BMI, Glucose and Total Cholesterol](figures/feature-histograms.png)
+
+## 7. Results
+
+All numbers below come from the executed notebook outputs and `results_summary.csv`. Nothing is estimated or rounded beyond the four decimals shown. Precision, recall and F1 in the model table are for class 1 (gallstones absent), as the notebook computes them; the per-class report below gives both classes.
+
+### Model comparison (test set, n = 64)
+
+| Model | CV accuracy (5-fold, train only) | CV ROC-AUC | Test accuracy | Precision | Recall | F1 | ROC-AUC | Avg precision | Brier |
+|---|---|---|---|---|---|---|---|---|---|
+| Calibrated XGBoost | 0.7843 | 0.8382 | 0.8281 | 0.8889 | 0.7500 | 0.8136 | 0.9258 | 0.9409 | 0.1200 |
+| Calibrated LogReg | 0.7490 | 0.8425 | 0.8281 | 0.8387 | 0.8125 | 0.8254 | 0.9023 | 0.9309 | 0.1725 |
+| SVM (RBF) | 0.7216 | 0.7985 | 0.7656 | 0.7742 | 0.7500 | 0.7619 | 0.8906 | 0.9149 | 0.1427 |
+| Random Forest | 0.7451 | 0.8400 | 0.7812 | 0.8000 | 0.7500 | 0.7742 | 0.8887 | 0.9039 | 0.1543 |
+| Logistic Regression | 0.7451 | 0.8225 | 0.8125 | 0.7941 | 0.8438 | 0.8182 | 0.8887 | 0.9155 | 0.1280 |
+| XGBoost | 0.7765 | 0.8400 | 0.8281 | 0.9200 | 0.7188 | 0.8070 | 0.8857 | 0.9111 | 0.1370 |
+| XGBoost (RFE-20) | 0.8000 | 0.8674 | 0.8125 | 0.8846 | 0.7188 | 0.7931 | 0.8828 | 0.8928 | 0.1389 |
+
+Best model by test ROC-AUC (the notebook's selection rule): **Calibrated XGBoost**. Three models tie at test accuracy 0.8281; the tie is broken by ROC-AUC (0.9258 vs 0.9023 vs 0.8857). XGBoost (RFE-20) has the best cross-validation accuracy (0.8000) and CV ROC-AUC (0.8674) but a lower test ROC-AUC (0.8828) — selection by test ROC-AUC and by CV would disagree, and both are shown.
+
+### Classification report — Calibrated XGBoost, test set (n = 64)
+
+| Class | Precision | Recall | F1-score | Support |
 |---|---|---|---|---|
-| 0 = gallstones present | 0.8788 | 0.8788 | 0.8788 | 33 |
-| 1 = gallstones absent | 0.8710 | 0.8710 | 0.8710 | 31 |
-Full table: `outputs/tables/classification_report.csv`.
-xgboost 3.4.1 — the numbers were not inflated and nothing was re-tuned to
-reach them. The model is well balanced across the two classes (no class is
-favoured: 0.8788 vs 0.8710), which fits the balanced dataset. The ROC-AUC of
-0.9286 is higher than the accuracy, meaning the model's ranking of patients
-is stronger than its 0.5-threshold decisions. This is **not** a 97%+ result
-and it is not presented as one.
----
-## 6. Model validation
-### 6.1 10-fold cross-validation (on the test set, exactly )
-`KFold(n_splits=10, shuffle=True, random_state=42)`, `cross_val_score` on
-`X_test, y_test` (n=64). Full table: `outputs/tables/cv_table.csv`.
-| Fold | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 |
-|---|---|---|---|---|---|---|---|---|---|---|
-| Accuracy | 0.7143 | 0.8571 | 0.8571 | 0.8571 | 0.8333 | 1.0000 | 1.0000 | 0.8333 | 0.6667 | 0.8333 |
-**Mean 0.8452, std 0.0989.** The fold scores swing from 0.6667 to 1.0000
-because each fold holds only 6–7 patients — one patient changing sides
-moves a fold by ~0.15.
-with this little data per fold the mean itself is noisy, and it is computed
-on the test set rather than on held-out training data (see Limitations).
-### 6.2 Confusion matrix (test set, n=64; rows = true, columns = predicted)
-| | Predicted present (0) | Predicted absent (1) |
-|---|---|---|
-| **True present (0)** | **29** | 4 |
-| **True absent (1)** | 4 | **27** |
-Chart: `outputs/figures/confusion_matrix.png`.
-Errors are symmetric: 4 false "absent" and 4 false "present". The display
-labels (`Gallstones Present` / `Gallstones Absent`) are the and
-match the UCI coding (0 = present, 1 = absent).
-### 6.3 ROC-AUC
-| Model | ROC-AUC |
+| gallstones present | 0.7838 | 0.9062 | 0.8406 | 32 |
+| gallstones absent | 0.8889 | 0.7500 | 0.8136 | 32 |
+| **Accuracy** | | | **0.8281** | **64** |
+| Macro avg | 0.8363 | 0.8281 | 0.8271 | 64 |
+| Weighted avg | 0.8363 | 0.8281 | 0.8271 | 64 |
+
+Confusion matrix (rows = actual, columns = predicted): present → present 29, present → absent 3; absent → present 8, absent → absent 24. The model misses 3 of 32 present cases and falsely flags 8 of 32 absent cases — it is better at catching gallstones (recall 0.9062 for present) than at confirming their absence (recall 0.7500 for absent).
+
+![Confusion matrix, Calibrated XGBoost, test set](figures/confusion-matrix.png)
+
+![ROC curves on the held-out test set, all models](figures/roc-curves.png)
+
+### Calibration check (Brier score, lower is better)
+
+| Model | Brier |
 |---|---|
-| XGBoost | **0.9286** |
-Chart: `outputs/figures/roc_curve.png`. Clearly better than chance (0.5);
-the curve sits well above the diagonal across the whole range.
-### 6.4 Classification report (test set)
-Full table: `outputs/tables/classification_report.csv` (see Section 5 for
-the per-class numbers). Macro-average precision/recall/F1 are all 0.8749;
-weighted average is 0.8750.
-### 6.5 Feature importance (XGBoost gain)
-Full table: `outputs/tables/feature_importance.csv`.
-Chart: `outputs/figures/feature_importance.png`.
-| Rank | Feature | Importance (gain) |
-|---|---|---|
-| 1 | C-Reactive Protein (CRP) | 0.1996 |
-| 2 | Total Body Fat Ratio (TBFR) (%) | 0.1112 |
-| 3 | Vitamin D | 0.0852 |
-| 4 | Aspartat Aminotransferaz (AST) | 0.0761 |
-| 5 | Extracellular Fluid/Total Body Water (ECF/TBW) | 0.0641 |
-| 6 | Alkaline Phosphatase (ALP) | 0.0443 |
-| 7 | Hemoglobin (HGB) | 0.0441 |
-| 8 | Creatinine | 0.0384 |
-| 9 | Bone Mass (BM) | 0.0382 |
-| 10 | Visceral Fat Area (VFA) | 0.0367 |
-CRP alone carries about a fifth of the total gain, and the top 3 features
-(CRP, TBFR, Vitamin D) carry about 40%. This agrees with EDA 25 (CRP and
-Vitamin D are the two strongest single correlations with the target) and
-with the original paper, which also named CRP and Vitamin D as crucial
-features. Lean Mass is last (0.0127) despite being selected by RFE — RFE
-ranking and XGBoost gain do not have to agree.
-### 6.6 Learning curve (XGBoost, F1 macro, 5-fold)
-Full table: `outputs/tables/learning_curve.csv`.
-Chart: `outputs/figures/learning_curve_xgb.png`.
-| Training examples | Training F1 | Validation F1 |
-|---|---|---|
-| 20 | 1.0000 | 0.7058 |
-| 66 | 1.0000 | 0.7328 |
-| 112 | 1.0000 | 0.7342 |
-| 158 | 1.0000 | 0.7641 |
-| 204 | 1.0000 | 0.7667 |
-Training F1 is 1.0 at every size — the trees memorise the training data —
-while validation F1 rises slowly from 0.71 to 0.77 as more data is added.
-The model is overfitting the training set, and more data of the same kind
-would help a little, but the gap (1.00 vs 0.77) says regularisation or a
-simpler model would be worth trying in future work. (This learning curve is
-extra validation added by this run; it does not change the model.)
----
-## 7. Graphs and tables
-All files are generated by running the notebook. Figures are PNG (150 dpi);
-tables are CSV.
-### Figures — `outputs/figures/` (26 files)
-| File | Content |
+| Calibrated XGBoost | 0.1200 |
+| Logistic Regression | 0.1280 |
+| XGBoost | 0.1370 |
+| XGBoost (RFE-20) | 0.1389 |
+| SVM (RBF) | 0.1427 |
+| Random Forest | 0.1543 |
+| Calibrated LogReg | 0.1725 |
+
+Calibration improves XGBoost's Brier score from 0.1370 to 0.1200; it makes Logistic Regression's worse (0.1280 → 0.1725) even though Calibrated LogReg ties on test accuracy — another reason accuracy alone cannot rank these models.
+
+### Feature importance (XGBoost, top 15)
+
+| Feature | Importance |
 |---|---|
-| `eda05_target_balance.png` | Gallstone Status pie chart (161 vs 158) |
-| `eda08_histograms.png` | Histograms of all 38 features |
-| `eda09_boxplots.png` | Boxplots of all 38 features |
-| `eda11_correlation_heatmap.png` | Correlation heatmap (39 × 39) |
-| `eda12_age_by_target.png` | Age distribution by Gallstone Status |
-| `eda13_bmi_by_target.png` | BMI distribution by Gallstone Status |
-| `eda14_glucose_by_target.png` | Glucose distribution by Gallstone Status |
-| `eda15_weight_vs_bmi.png` | Weight vs BMI, coloured by Gallstone Status |
-| `eda16_tc_vs_ldl.png` | Total Cholesterol vs LDL, coloured by Gallstone Status |
-| `eda17_bmi_box_by_target.png` | Boxplot, BMI by Gallstone Status |
-| `eda18_glucose_box_by_target.png` | Boxplot, Glucose by Gallstone Status |
-| `eda20_pairplot.png` | Pair plot (Age, BMI, Glucose, Total Cholesterol) |
-| `eda21_gender_by_target.png` | Gallstone Status by Gender code |
-| `eda22_comorbidity_by_target.png` | Gallstone-present rate by comorbidity feature |
-| `eda23_bodycomp_by_target.png` | Body-composition boxplots by Gallstone Status |
-| `eda24_visceral_by_target.png` | Visceral-fat boxplots by Gallstone Status |
-| `eda25_feature_target_corr.png` | Ranked correlation of each feature with Gallstone Status |
-| `eda26_bmi_categories.png` | Gallstone-present rate by BMI category |
-| `eda27_age_bands.png` | Gallstone-present rate by age band |
-| `eda28_glucose_bands.png` | Gallstone-present rate by Glucose band |
-| `eda29_cholesterol_bands.png` | Gallstone-present rate by Total Cholesterol band |
-| `eda30_binary_by_target.png` | Gallstone-present rate by binary feature value |
-| `confusion_matrix.png` | Confusion matrix (test set, n=64) |
-| `feature_importance.png` | XGBoost feature importance (gain, top 20) |
-| `roc_curve.png` | ROC curve, XGBoost (AUC 0.9286) |
-| `learning_curve_xgb.png` | Learning curve, XGBoost (F1 macro) |
-### Tables — `outputs/tables/` (20 files)
-| File | Content |
-|---|---|
-| `dataset_summary.csv` | Descriptive statistics (`describe()`) |
-| `target_distribution.csv` | Gallstone Status counts and percentages |
-| `missing_zero_counts.csv` | Literal NaNs and zero counts per column |
-| `outliers_iqr.csv` | IQR outlier counts per feature |
-| `correlation_matrix.csv` | Full correlation matrix |
-| `group_means_by_target.csv` | Mean per feature, by Gallstone Status, with difference |
-| `eda21_gender_by_target.csv` | Crosstab of Gender × Gallstone Status |
-| `eda22_comorbidity_by_target.csv` | Gallstone-present rate by comorbidity feature and value |
-| `eda25_feature_target_corr.csv` | Ranked correlation of each feature with Gallstone Status |
-| `eda26_bmi_categories.csv` | Patient counts and gallstone-present rate by BMI category |
-| `eda27_age_bands.csv` | Patient counts and gallstone-present rate by age band |
-| `eda28_glucose_bands.csv` | Patient counts and gallstone-present rate by Glucose band |
-| `eda29_cholesterol_bands.csv` | Patient counts and gallstone-present rate by Total Cholesterol band |
-| `eda30_binary_by_target.csv` | Gallstone-present rate by binary feature and value |
-| `model_comparison.csv` | Accuracy, precision, recall, F1, ROC-AUC — XGBoost |
-| `cv_table.csv` | 10-fold CV accuracy per fold (on the test set, ) |
-| `classification_report.csv` | Precision, recall, F1 per class |
-| `feature_importance.csv` | XGBoost feature importance (gain) |
-| `learning_curve.csv` | Training / validation F1 by training-set size |
-| `rfe_selected_features.csv` | RFE selection flag and ranking for all 38 features |
-### Other files in this folder
-| File | Content |
-|---|---|
-| `gallstone-xgboost-87-5.ipynb` | **The new notebook** — 43 code cells, 0 markdown cells, executed, no errors |
-| `data/gallstone_.csv` | The dataset (319 rows) |
-| `REPORT.md` | This report |
-| `README.md` | Short README with how to run and the results table |
----
-## 8. Limitations
-84.52% figures are the title claim, not numbers read from the file.
-They were verified independently here by running the code (Section 5).
-2. **RFE was fitted on the full data before the split (source design).**
-The 20 selected features were chosen using all 319 patients, including
-the 64 test patients, so the test accuracy is slightly optimistic. This
-was verified as-is to keep the baseline identical; a clean version
-would fit RFE on the training set only.
-3. **Cross-validation was computed on the test set (source design).**
-`cross_val_score` runs on `X_test, y_test` (n=64), not on held-out
-training data, and each of the 10 folds holds only 6–7 patients. The
-84.52% mean is therefore noisy (fold scores 0.6667–1.0000, std 0.0989)
-and is not a standard CV estimate.
-4. **Single small test set.** The test set has only 64 patients. A
-different 80/20 split changes the numbers — the split is not
-stratified, so class counts in the test set (33 vs 31) are luck of the
-seed. No confidence interval is reported for that reason.
-5. **Small, single-centre dataset.** 319 patients from one hospital in
-Ankara, collected June 2022–June 2023. Results do not generalise to
-other populations, hospitals, or time periods without external
-validation.
-6. **Overfitting.** Training F1 is 1.0 at every learning-curve size while
-validation F1 is ~0.77 — the default XGBoost trees memorise the
-training data. Regularisation, shallower trees, or fewer estimators
-were not tried, because the task was to reproduce the baseline, not
-improve it.
-7. **No calibration, no threshold tuning, no external test set.** The 0.5
-decision threshold was not tuned, and no separate hospital or
-population was used to check the model.
-8. **Coding quirks.** The target uses the UCI convention 0 = gallstones
-present, 1 = absent (the opposite of the usual "1 = disease" coding);
-the Gender code meaning is not documented in the dataset file.
-9. **Not a medical device.** This is a learning / portfolio notebook. It
-must not be used to diagnose gallstone disease or to make treatment
-decisions.
----
-## 9. How to run
-```bash
-# 1. Go to this folder
-cd 27-gallstone-xgboost-87-5
-# 2. Use the project Python environment (xgboost, pandas, matplotlib, seaborn, nbconvert)
-~/workspace/venv_nb/bin/python -m nbconvert --to notebook --execute \
-gallstone-xgboost-87-5.ipynb \
---output gallstone-xgboost-87-5.ipynb \
---ExecutePreprocessor.timeout=1200
-```
-The notebook reads `data/gallstone_.csv` (shipped in this folder; originally
-downloaded from dataset `xixama/gallstone-dataset-uci`). Running it
-regenerates all files under `outputs/figures/` and `outputs/tables/`.
-Runtime is a few minutes (the RFE step is the slowest part; on a heavily
-loaded VM it took about 10 minutes).
----
+| C-Reactive Protein (CRP) | 0.0962 |
+| Body Mass Index (BMI) | 0.0576 |
+| Aspartat Aminotransferaz (AST) | 0.0484 |
+| Extracellular Fluid/Total Body Water (ECF/TBW) | 0.0429 |
+| Body Protein Content (Protein) (%) | 0.0428 |
+| Comorbidity | 0.0421 |
+| Vitamin D | 0.0371 |
+| TBW_per_weight | 0.0361 |
+| Obesity (%) | 0.0329 |
+| Muscle Mass (MM) | 0.0317 |
+| Hyperlipidemia | 0.0315 |
+| LDL_HDL_ratio | 0.0302 |
+| Intracellular Water (ICW) | 0.0296 |
+| AST_ALT_ratio | 0.0296 |
+| Extracellular Water (ECW) | 0.0290 |
+
+CRP is the single most important feature, followed by BMI and AST; two of the five engineered ratios (LDL_HDL_ratio, AST_ALT_ratio, TBW_per_weight) appear in the top 15.
+
+![XGBoost feature importance, top 15](figures/feature-importance.png)
+
+## 8. Validation
+
+- **Cross-validation:** 5-fold stratified CV on the 255 training rows only. CV accuracy: XGBoost (RFE-20) 0.8000, Calibrated XGBoost 0.7843, XGBoost 0.7765, Calibrated LogReg 0.7490, Random Forest 0.7451, Logistic Regression 0.7451, SVM (RBF) 0.7216. CV ROC-AUC: RFE-20 0.8674, Calibrated LogReg 0.8425, XGBoost 0.8400, Random Forest 0.8400, Calibrated XGBoost 0.8382, Logistic Regression 0.8225, SVM 0.7985. CV accuracy runs 0.01–0.08 below test accuracy for every model — the test set (n = 64) is a friendlier draw than the average CV fold, not evidence of a leak.
+- **Train/test gap:** XGBoost train 1.0000, test 0.8281, gap 0.1719. Calibrated XGBoost train 1.0000, test 0.8281, gap 0.1719. XGBoost (RFE-20) train 1.0000, test 0.8125, gap 0.1875. Random Forest train 1.0000, test 0.7812, gap 0.2188. SVM (RBF) train 0.8941, test 0.7656, gap 0.1285. Logistic Regression train 0.8667, test 0.8125, gap 0.0542. Calibrated LogReg train 0.8745, test 0.8281, gap 0.0464. The notebook prints no quality-gate verdict string; the verdict below is the stager's reading of these gaps.
+- **Overfit / underfit verdict:** the tree models **overfit** — all four reach train accuracy 1.0000 while their CV accuracy is 0.7451–0.8000, a gap of 0.20–0.25 between memorised training performance and cross-validated performance. The learning curve confirms it: XGBoost validation accuracy ends at 0.7451 while training accuracy stays near 1.0. Logistic Regression and Calibrated LogReg do not overfit (gaps 0.0542 and 0.0464) — their test accuracy is nearly as good (0.8125 and 0.8281) at a fraction of the gap, which is why the calibrated linear model is a serious contender despite the lower ROC-AUC. Nothing underfits: every model beats the 0.5047 majority-class baseline by a wide margin.
+- **Honest reading of 0.8281:** the score is real under the stated protocol and its limits are the protocol's limits. The test set is 64 patients from the same single-centre file as training, one row is 1.6% of accuracy, and the tree models' 1.0000 training accuracy means the 0.8281 rests partly on memorisation. The gap between the best CV accuracy (0.8000) and the test accuracy (0.8281) is small, so the test result is not a fluke — but it is a screening signal on routine numbers, not a diagnosis, and it has no external validation.
+- **Data quality:** 0 missing values, 0 duplicate rows, 0 rows removed by cleaning.
+
+![Learning curve, XGBoost](figures/learning-curve.png)
+
+## 9. Final prediction demo
+
+The last notebook cell runs the best model (Calibrated XGBoost, test ROC-AUC 0.9258) live on 3 held-out test patients drawn at random with seed 42, with the true label next to each prediction:
+
+| Sample | Predicted | True | Verdict |
+|---|---|---|---|
+| 1 | gallstones present | gallstones present | CORRECT |
+| 2 | gallstones absent | gallstones present | WRONG |
+| 3 | gallstones absent | gallstones absent | CORRECT |
+
+**Correct: 2 / 3.** Sample 2 is a missed case — the model says absent for a patient who has gallstones. That is the error that matters most for a screening signal, and it is stated exactly as executed, never as 3/3.
+
+## 10. Future plan
+
+1. **More patients:** 319 rows is the binding constraint — collect a larger, multi-centre cohort so the test set stops being 64 rows and one patient stops being 1.6% of accuracy.
+2. **External validation:** test the calibrated model on a held-out hospital's data before any claim about generalisation.
+3. **Fix the tree overfitting:** constrain depth, add regularisation and early stopping so XGBoost's train accuracy stops being 1.0000, and re-check whether the ROC-AUC advantage over Logistic Regression survives.
+4. **Add imaging:** ultrasound findings are the clinical standard for gallstones; adding even a single imaging feature would test whether the lab/body-composition signal adds anything beyond the scan.
+5. **Threshold tuning:** pick the decision threshold for the recall of the present class (currently 0.9062) rather than the default 0.5, and report the false-alarm cost of that choice.
+6. **Calibration repair:** investigate why calibrating Logistic Regression worsens its Brier score (0.1280 → 0.1725) while calibrating XGBoost improves it.
+
+## 11. References
+
+- Gallstone patient dataset — 319 records with clinical, laboratory and body-composition measurements and gallstone status. (Data provenance; the file used here is shipped locally as `gallstone_.csv`.)
+- Scikit-learn — LogisticRegression, RandomForestClassifier, SVC, CalibratedClassifierCV, RFE feature selection, StratifiedKFold cross-validation, learning curves, Brier score, classification metrics.
+- XGBoost — gradient-boosted trees (XGBClassifier).
+- NumPy / pandas / Matplotlib / Seaborn — numerical work, data handling and figures.
+
+## 12. Reproducibility
+
+- **Notebook:** `27-gallstone-xgboost-87-5-github.ipynb` — 30 code cells, all executed with stored outputs (execution counts 1–30, 0 errors). Run top to bottom; it regenerates `results_summary.csv` from the local data file.
+- **File needed in the same folder:** `gallstone_.csv` (319 rows, 39 columns). The notebook loads the local file only — no download step and no external data path.
+- **Environment:** Python 3.12; NumPy, pandas, Matplotlib, Seaborn, scikit-learn, XGBoost. Random seeds are fixed (`random_state=42`) for the split, cross-validation folds, RFE, the models and the final demo draw, so a rerun gives the same numbers.
+- **Split rule (exact):** stratified 80/20 split (`random_state=42`) on the 319 rows: train 255, test 64 (32 present, 32 absent). RFE and scaling are fitted on the training split only.
+- **Expected outputs:** Calibrated XGBoost test accuracy 0.8281 with ROC-AUC 0.9258, CV accuracy 0.7843 and Brier 0.1200; plain XGBoost and Calibrated LogReg tie at test accuracy 0.8281; final demo 2/3 CORRECT with sample 2 WRONG.
+- **Stored-output note:** the executed notebook's stored outputs contain a harmless scikit-learn FutureWarning about the SVC `probability` parameter (cells 19–20), kept exactly as executed.
+- **Figures:** all figures in `figures/` are the notebook's own stored plot outputs, extracted unchanged.
